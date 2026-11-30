@@ -30,6 +30,10 @@ button{touch-action:manipulation}
 .diff button{font-family:inherit;font-size:19px;min-height:44px;padding:8px 22px;border:0;background:#fff;color:#2b2b2b;cursor:pointer;touch-action:manipulation}
 .diff button+button{border-left:3px solid #2b2b2b}
 .diff button.on{background:#5fb8ff;color:#fff;text-shadow:0 2px 0 #2b2b2b}
+.linkbtn{pointer-events:auto;font-family:inherit;font-size:15px;background:rgba(0,0,0,.28);color:#fff;border:0;border-radius:10px;padding:8px 14px;min-height:36px;cursor:pointer;touch-action:manipulation}
+.pdesc{font-size:16px;color:#6b6252;text-align:center;line-height:1.45}
+.pbox .col{display:flex;flex-direction:column;gap:9px;width:100%;margin-top:4px}
+.btn.r{background:#ff6b6b;color:#fff;text-shadow:0 2px 0 #2b2b2b}
 .dlabel{font-size:15px;opacity:.85;margin-bottom:-8px}
 .title{font-size:clamp(42px,9vw,86px);line-height:1;letter-spacing:2px;color:#fff;-webkit-text-stroke:2px #2b2b2b;text-shadow:0 6px 0 #2b2b2b}
 .sub{font-size:clamp(18px,3.6vw,26px)}
@@ -85,6 +89,7 @@ button{touch-action:manipulation}
     <button class="btn g bGift">선물</button>
   </div>
   <div class="hint">↑ 키를 누르거나 화면을 탭해서 시작</div>
+  <button class="linkbtn bReset">기록 초기화</button>
   <div style="font-size:14px;opacity:.8">방향키 / WASD · 모바일: 탭 = 앞으로, 스와이프 = 방향</div>
 </div>
 
@@ -103,6 +108,7 @@ button{touch-action:manipulation}
   </div>
   <button class="big" id="retry">다시 하기</button>
   <div style="font-size:14px;opacity:.8">스페이스 / 엔터로도 다시 시작</div>
+  <button class="linkbtn bReset">기록 초기화</button>
 </div>
 
 <div id="charPanel" class="panel hidden">
@@ -114,6 +120,18 @@ button{touch-action:manipulation}
     <div class="grid"></div>
     <div class="prog"></div>
     <button class="btn y" data-close>닫기</button>
+  </div>
+</div>
+
+<div id="resetPanel" class="panel hidden">
+  <div class="pbox">
+    <div class="ptitle">기록 초기화</div>
+    <div class="pdesc" id="resetDesc">무엇을 지울까요?<br>지운 기록은 되돌릴 수 없어요.</div>
+    <div class="col" id="resetBtns">
+      <button class="btn y" id="rBest">최고 기록만 지우기</button>
+      <button class="btn r" id="rAll">전부 지우기 (동전·캐릭터 포함)</button>
+      <button class="btn" data-close>취소</button>
+    </div>
   </div>
 </div>
 
@@ -915,7 +933,7 @@ $('mute').addEventListener('click', e => { e.stopPropagation(); muted = !muted; 
 function openPanel(id) { uiOpen = true; $(id).classList.remove('hidden'); }
 function closePanels() {
   uiOpen = false; prev.active = false;
-  $('charPanel').classList.add('hidden'); $('gachaPanel').classList.add('hidden');
+  $('charPanel').classList.add('hidden'); $('gachaPanel').classList.add('hidden'); $('resetPanel').classList.add('hidden');
   clearTimeout(gachaTimer); clearInterval(gachaTick);
   hud();
 }
@@ -1000,6 +1018,32 @@ $$('.bGift').forEach(b => b.addEventListener('click', () => {
   const n = 20 + rnd(31);
   store.set('gift', Date.now()); addCoins(n); SFX.fanfare(); toast(`동전 ${n}개 선물!`, 1500);
 }));
+
+// ---------- 기록 초기화 ----------
+const STARTERS = ['bunny', 'penguin', 'frog'];
+function openReset() {
+  ac();
+  $('resetDesc').innerHTML = '무엇을 지울까요?<br>지운 기록은 되돌릴 수 없어요.';
+  $('resetBtns').classList.remove('hidden');
+  openPanel('resetPanel');
+}
+function doReset(all) {
+  for (const k in DIFFS) store.set(DIFFS[k].key, 0);
+  best = 0;
+  if (all) {
+    coins = 0; store.set('coins', 0);
+    unlocked = STARTERS.slice(); store.set('unlocked', unlocked);
+    store.set('gift', 0);
+    if (charKey !== 'bunny') { charKey = 'bunny'; store.set('char', 'bunny'); buildChar(); P.model.rotation.y = P.face || 0; }
+  }
+  if (mode === 'over') $('overBest').textContent = DIFFS[diff].name + ' · 최고 0';
+  hud(); SFX.tick();
+  closePanels();
+  toast(all ? '전부 초기화했어요' : '최고 기록을 지웠어요', 1400);
+}
+$$('.bReset').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); openReset(); }));
+$('rBest').addEventListener('click', () => doReset(false));
+$('rAll').addEventListener('click', () => doReset(true));
 
 function setDiff(d) {
   if (!DIFFS[d] || d === diff) return;
