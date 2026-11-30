@@ -2,18 +2,26 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#33414f">
 <title>깡총깡총 길건너기</title>
 <link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet">
 <style>
-html,body{margin:0;height:100%;overflow:hidden;background:#33414f;font-family:'Jua',system-ui,sans-serif;user-select:none;-webkit-user-select:none;touch-action:none;-webkit-tap-highlight-color:transparent}
-canvas{display:block}
+html,body{margin:0;height:100%;overflow:hidden;background:#33414f;font-family:'Jua',system-ui,sans-serif;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none;-webkit-tap-highlight-color:transparent;overscroll-behavior:none;position:fixed;inset:0}
+canvas{display:block;position:fixed;inset:0;touch-action:none}
 #hud{position:fixed;inset:0;pointer-events:none;color:#fff;text-shadow:0 3px 0 rgba(0,0,0,.35)}
-#score{position:absolute;left:18px;top:8px;font-size:60px;line-height:1.1}
-#best{position:absolute;left:21px;top:76px;font-size:18px;opacity:.9}
-#coins{position:absolute;right:18px;top:14px;font-size:30px;color:#ffd84a;display:flex;align-items:center;gap:8px}
+#score{position:absolute;left:calc(18px + env(safe-area-inset-left));top:calc(8px + env(safe-area-inset-top));font-size:clamp(44px,8vmin,64px);line-height:1.1}
+#best{position:absolute;left:calc(21px + env(safe-area-inset-left));top:calc(8px + env(safe-area-inset-top) + clamp(50px,9vmin,70px));font-size:18px;opacity:.9}
+#coins{position:absolute;right:calc(18px + env(safe-area-inset-right));top:calc(14px + env(safe-area-inset-top));font-size:30px;color:#ffd84a;display:flex;align-items:center;gap:8px}
 .ci{display:inline-block;width:22px;height:22px;border-radius:50%;background:#ffcc2e;box-shadow:inset 0 -4px 0 #e0a514,0 3px 0 rgba(0,0,0,.3);vertical-align:-3px}
-#mute{position:absolute;right:16px;top:58px;pointer-events:auto;font-family:inherit;font-size:15px;background:rgba(0,0,0,.3);color:#fff;border:0;border-radius:10px;padding:5px 10px;cursor:pointer}
+#mute{position:absolute;right:calc(16px + env(safe-area-inset-right));top:calc(58px + env(safe-area-inset-top));pointer-events:auto;font-family:inherit;font-size:15px;background:rgba(0,0,0,.3);color:#fff;border:0;border-radius:10px;padding:8px 12px;min-height:36px;cursor:pointer;touch-action:manipulation}
+button{touch-action:manipulation}
+.btn,.grid button{min-height:44px}
+.pbox{touch-action:pan-y;-webkit-overflow-scrolling:touch}
+@media (pointer:coarse){.btn{font-size:19px;padding:10px 18px}.big{font-size:30px;padding:12px 40px}}
 #toast{position:fixed;left:50%;top:22%;transform:translate(-50%,-50%) scale(.6);font-size:clamp(34px,8vw,64px);color:#fff;-webkit-text-stroke:2px #2b2b2b;text-shadow:0 5px 0 #2b2b2b;opacity:0;pointer-events:none;transition:opacity .2s,transform .25s cubic-bezier(.3,1.6,.6,1);white-space:nowrap}
 #toast.show{opacity:1;transform:translate(-50%,-50%) scale(1)}
 .overlay{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;color:#fff;text-shadow:0 4px 0 rgba(0,0,0,.35);text-align:center;pointer-events:none;padding:20px;box-sizing:border-box}
@@ -135,11 +143,16 @@ const store = {
 };
 
 // ---------- three setup ----------
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+const DPR = window.devicePixelRatio || 1;
+const IS_TOUCH = (window.matchMedia && matchMedia('(pointer: coarse)').matches) || 'ontouchstart' in window;
+const IS_MOBILE = IS_TOUCH && Math.min(screen.width, screen.height) < 1100;
+const MAX_PR = Math.min(DPR, IS_MOBILE ? 1.5 : 2);
+let curPR = MAX_PR;
+const renderer = new THREE.WebGLRenderer({ antialias: !IS_MOBILE || DPR < 2, powerPreference: 'high-performance', stencil: false });
+renderer.setPixelRatio(curPR);
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = IS_MOBILE ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
 renderer.setClearColor(0x33414f);
 document.body.prepend(renderer.domElement);
 
@@ -150,7 +163,8 @@ const CAM_OFF = new THREE.Vector3(2.6, 10, 6.2);
 scene.add(new THREE.HemisphereLight(0xffffff, 0x8899aa, 0.62));
 const sun = new THREE.DirectionalLight(0xffffff, 0.62);
 sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
+let shadowSize = IS_MOBILE ? 1024 : 2048;
+sun.shadow.mapSize.set(shadowSize, shadowSize);
 Object.assign(sun.shadow.camera, { left: -15, right: 15, top: 15, bottom: -15, near: 1, far: 40 });
 sun.shadow.bias = -0.0015;
 scene.add(sun); scene.add(sun.target);
@@ -162,19 +176,83 @@ function resize() {
   camera.left = -hw; camera.right = hw; camera.top = hh; camera.bottom = -hh;
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
+  // tighter shadow box = sharper shadows with a smaller shadow map
+  const sb = Math.min(15, Math.max(hw, hh) + 3);
+  Object.assign(sun.shadow.camera, { left: -sb, right: sb, top: sb, bottom: -sb });
+  sun.shadow.camera.updateProjectionMatrix();
 }
-addEventListener('resize', resize); resize();
+addEventListener('resize', resize);
+addEventListener('orientationchange', () => setTimeout(resize, 250));
+if (window.visualViewport) visualViewport.addEventListener('resize', resize);
+resize();
+
+// automatic quality: lower resolution / shadow detail if the device can't keep up
+const perf = { acc: 0, n: 0, t: 0, warm: 0 };
+function adaptQuality(rawDt) {
+  if (document.hidden || rawDt > .25) return;
+  perf.warm += rawDt; if (perf.warm < 3) return;   // ignore start-up hitches
+  perf.acc += rawDt; perf.n++; perf.t += rawDt;
+  if (perf.t < 2) return;
+  const avg = perf.acc / perf.n; perf.acc = perf.n = perf.t = 0;
+  if (avg <= 1 / 48) return;
+  if (curPR > 1) { curPR = Math.max(1, curPR - .25); renderer.setPixelRatio(curPR); resize(); }
+  else if (shadowSize > 512) {
+    shadowSize /= 2; sun.shadow.mapSize.set(shadowSize, shadowSize);
+    if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+  } else if (curPR > .75) { curPR = .75; renderer.setPixelRatio(curPR); resize(); }
+}
 
 const BOX = new THREE.BoxGeometry(1, 1, 1);
 const COIN_GEO = new THREE.CylinderGeometry(0.22, 0.22, 0.08, 14);
 const mats = {};
-const mat = c => mats[c] || (mats[c] = new THREE.MeshLambertMaterial({ color: c }));
+const plainMats = new Set();
+const mat = c => mats[c] || (plainMats.add(mats[c] = new THREE.MeshLambertMaterial({ color: c })), mats[c]);
 function box(p, w, h, d, c, x, y, z, cast = true) {
   const m = new THREE.Mesh(BOX, typeof c === 'object' ? c : mat(c));
   m.scale.set(w, h, d); m.position.set(x, y, z);
   m.castShadow = cast; m.receiveShadow = true;
   p.add(m); return m;
 }
+// Merge all plain-coloured boxes of a group into one or two meshes (vertex colours).
+// This turns ~50-200 draw calls per lane into 1-2, which is what makes phones smooth.
+const BAKE_MAT = new THREE.MeshLambertMaterial({ vertexColors: true });
+const BP = BOX.attributes.position.array, BN = BOX.attributes.normal.array, BI = BOX.index.array;
+const _n3 = new THREE.Matrix3(), _v = new THREE.Vector3();
+function bakeList(g, list, cast) {
+  if (!list.length) return;
+  const nv = list.length * 24;
+  const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), col = new Float32Array(nv * 3);
+  const idx = new (nv > 65535 ? Uint32Array : Uint16Array)(list.length * 36);
+  let vo = 0, io = 0;
+  for (const m of list) {
+    m.updateMatrix(); _n3.getNormalMatrix(m.matrix);
+    const c = m.material.color;
+    for (let i = 0; i < 24; i++) {
+      const k = (vo + i) * 3;
+      _v.fromArray(BP, i * 3).applyMatrix4(m.matrix).toArray(pos, k);
+      _v.fromArray(BN, i * 3).applyMatrix3(_n3).normalize().toArray(nor, k);
+      col[k] = c.r; col[k + 1] = c.g; col[k + 2] = c.b;
+    }
+    for (let i = 0; i < 36; i++) idx[io++] = BI[i] + vo;
+    vo += 24; g.remove(m);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  geo.setIndex(new THREE.BufferAttribute(idx, 1));
+  geo.computeBoundingSphere();
+  const mesh = new THREE.Mesh(geo, BAKE_MAT);
+  mesh.castShadow = cast; mesh.receiveShadow = true; mesh.userData.baked = true;
+  g.add(mesh);
+}
+function bake(g) {
+  const ok = c => c.isMesh && c.geometry === BOX && plainMats.has(c.material);
+  bakeList(g, g.children.filter(c => ok(c) && c.castShadow), true);
+  bakeList(g, g.children.filter(c => ok(c) && !c.castShadow), false);
+  return g;
+}
+function disposeBaked(o) { o.traverse(c => { if (c.isMesh && c.userData.baked) c.geometry.dispose(); }); }
 const GHOST_MAT = new THREE.MeshLambertMaterial({ color: 0xf4f6ff, transparent: true, opacity: .78 });
 const VISOR_MAT = new THREE.MeshLambertMaterial({ color: 0x33e0ff, emissive: 0x0c6a7a });
 
@@ -352,10 +430,15 @@ function tone(f, dur, type = 'square', vol = .04, slide = 0, delay = 0) {
   g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   o.connect(g).connect(a.destination); o.start(t); o.stop(t + dur + .02);
 }
+const noiseBufs = {};
 function noise(dur, vol = .2, lp = 1200) {
   const a = AC; if (!a || muted) return;
-  const b = a.createBuffer(1, a.sampleRate * dur, a.sampleRate), d = b.getChannelData(0);
-  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
+  let b = noiseBufs[dur];
+  if (!b) {
+    b = noiseBufs[dur] = a.createBuffer(1, Math.floor(a.sampleRate * dur), a.sampleRate);
+    const d = b.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
+  }
   const s = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
   f.type = 'lowpass'; f.frequency.value = lp; g.gain.value = vol;
   s.buffer = b; s.connect(f).connect(g).connect(a.destination); s.start();
@@ -429,7 +512,7 @@ function makeCar() {
   box(g, .52, .06, .74, c, -.08, .92, 0);
   wheels(g, [-.38, .38]);
   for (const sz of [-.25, .25]) box(g, .04, .1, .16, 0xfff3a0, .66, .42, sz);
-  return g;
+  return bake(g);
 }
 function makePolice() {
   const g = new THREE.Group();
@@ -443,7 +526,7 @@ function makePolice() {
   box(g, .16, .12, .26, blue, -.08, 1.01, .15);
   wheels(g, [-.38, .38]);
   g.userData.siren = [red, blue];
-  return g;
+  return bake(g);
 }
 function makeTruck() {
   const g = new THREE.Group(), c = pick(CAR_COLORS);
@@ -451,7 +534,7 @@ function makeTruck() {
   box(g, .76, .72, .82, c, .9, .56, 0);
   box(g, .2, .3, .74, 0xdfe9f5, 1.2, .72, 0);
   wheels(g, [-1, -.25, .9], .4);
-  return g;
+  return bake(g);
 }
 function makeBus() {
   const g = new THREE.Group(), c = pick([0xffc93c, 0x2ecc71, 0x3d8bff]);
@@ -460,7 +543,7 @@ function makeBus() {
   box(g, 3.02, .08, .88, 0xffffff, 0, .42, 0);
   box(g, .04, .28, .6, 0xdfe9f5, 1.5, .86, 0);
   wheels(g, [-1, 1], .4);
-  return g;
+  return bake(g);
 }
 function makeTrain() {
   const g = new THREE.Group(), L = 14;
@@ -478,20 +561,20 @@ function makeTrain() {
     for (const sx of [-1.1, 1.1]) for (const sz of [-.4, .4]) box(g, .3, .3, .1, 0x222222, cx + sx, .15, sz);
   }
   g.visible = false;
-  return g;
+  return bake(g);
 }
 function makeLog(len) {
   const g = new THREE.Group();
   box(g, len, .26, .78, 0x8b5a2b, 0, -.05, 0);
   for (const s of [-1, 1]) box(g, .08, .27, .7, 0xc08a52, s * (len / 2 - .04), -.05, 0, false);
-  return g;
+  return bake(g);
 }
 function makeLily() {
   const g = new THREE.Group();
   box(g, .8, .06, .8, 0x3fa34d, 0, -.1, 0);
   box(g, .5, .07, .5, 0x56c264, .04, -.09, .04, false);
   if (Math.random() < .3) box(g, .14, .12, .14, 0xff9ec4, -.2, .0, -.2, false);
-  return g;
+  return bake(g);
 }
 
 function addCoin(row, x) {
@@ -588,6 +671,7 @@ function makeRow(r) {
     row.train = { mesh: tm, x: 0, len: 14, dir, active: false, timer: 2 + Math.random() * 5, warned: false };
     row.light = lightMat;
   }
+  bake(g);
   return row;
 }
 
@@ -627,15 +711,16 @@ function updateRows(dt, t) {
 
 function ensureRows() {
   while (gen.next <= P.row + 24) { rows.set(gen.next, makeRow(gen.next)); gen.next++; }
-  for (const [r, row] of rows) if (r < camRow - 13) { scene.remove(row.g); rows.delete(r); }
+  for (const [r, row] of rows) if (r < camRow - 13) { scene.remove(row.g); disposeBaked(row.g); rows.delete(r); }
 }
 
 // ---------- player ----------
 const P = { mesh: new THREE.Group(), model: new THREE.Group() };
 P.mesh.add(P.model); scene.add(P.mesh);
 function buildChar() {
+  disposeBaked(P.model);
   while (P.model.children.length) P.model.remove(P.model.children[0]);
-  CHARS[charKey].build(P.model);
+  CHARS[charKey].build(P.model); bake(P.model);
 }
 buildChar();
 
@@ -695,6 +780,7 @@ function addCoins(n) { coins += n; store.set('coins', coins); hud(); }
 function die(kind, src) {
   if (!P.alive) return;
   P.alive = false; P.hop = null; P.queued = null; P.deathKind = kind; P.deathT = 0;
+  try { if (navigator.vibrate && !muted) navigator.vibrate(kind === 'eagle' ? 40 : 90); } catch (e) {}
   mode = 'dying';
   if (kind === 'hit') {
     P.model.scale.set(1.3, .16, 1.3); P.y = baseY(P.row) + .01; shake = .35; SFX.crash();
@@ -753,8 +839,8 @@ function updateEagle(dt) {
 const prev = { r: null, scene: null, cam: null, holder: null, key: null, active: false, spin: 0 };
 function ensurePreview() {
   if (prev.r) return;
-  prev.r = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-  prev.r.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+  prev.r = new THREE.WebGLRenderer({ antialias: true, alpha: true, stencil: false });
+  prev.r.setPixelRatio(Math.min(DPR, IS_MOBILE ? 1.5 : 2));
   prev.r.setSize(220, 200);
   prev.scene = new THREE.Scene();
   prev.scene.add(new THREE.HemisphereLight(0xffffff, 0x99aabb, .75));
@@ -767,8 +853,9 @@ function ensurePreview() {
 function showPreview(slot, key) {
   ensurePreview();
   slot.innerHTML = ''; slot.appendChild(prev.r.domElement);
+  disposeBaked(prev.holder);
   while (prev.holder.children.length) prev.holder.remove(prev.holder.children[0]);
-  const g = new THREE.Group(); CHARS[key].build(g); prev.holder.add(g);
+  const g = new THREE.Group(); CHARS[key].build(g); bake(g); prev.holder.add(g);
   prev.key = key; prev.active = true; prev.spin = 0;
 }
 function renderPreview(dt) {
@@ -819,7 +906,7 @@ function closePanels() {
   hud();
 }
 $$('[data-close]').forEach(b => b.addEventListener('click', closePanels));
-$$('.panel').forEach(p => p.addEventListener('click', e => { if (e.target === p) closePanels(); }));
+$$('.panel').forEach(p => p.addEventListener('pointerup', e => { if (e.target === p) closePanels(); }));
 
 function selectChar(k) {
   charKey = k; store.set('char', k); buildChar(); P.model.rotation.y = P.face || 0;
@@ -902,7 +989,7 @@ $$('.bGift').forEach(b => b.addEventListener('click', () => {
 
 // ---------- game flow ----------
 function newWorld() {
-  for (const row of rows.values()) scene.remove(row.g);
+  for (const row of rows.values()) { scene.remove(row.g); disposeBaked(row.g); }
   rows.clear(); resetGen();
   for (const p of parts) scene.remove(p.m); parts.length = 0;
   if (eagle) { scene.remove(eagle.g); eagle = null; }
@@ -941,22 +1028,48 @@ addEventListener('keydown', e => {
     if (mode === 'over') { ac(); restart(); } else input(0, 1);
   }
 });
-let ptr = null;
-addEventListener('pointerdown', e => { if (e.target.closest('button, .panel')) return; ptr = { x: e.clientX, y: e.clientY }; });
-addEventListener('pointerup', e => {
-  if (!ptr) return;
-  const dx = e.clientX - ptr.x, dy = e.clientY - ptr.y; ptr = null;
+// Touch: every finger is tracked on its own (two-thumb tapping works).
+// A swipe fires the moment the finger has moved far enough, not on release.
+const ptrs = new Map();
+const swipeTh = () => Math.max(16, Math.min(innerWidth, innerHeight) * .035);
+function swipe(dx, dy) {
   if (mode === 'over' || uiOpen) return;
-  if (Math.hypot(dx, dy) < 24) input(0, 1);
-  else if (Math.abs(dx) > Math.abs(dy)) input(dx > 0 ? 1 : -1, 0);
+  if (Math.abs(dx) > Math.abs(dy)) input(dx > 0 ? 1 : -1, 0);
   else input(0, dy < 0 ? 1 : -1);
+}
+addEventListener('pointerdown', e => {
+  if (e.target.closest('button, .panel')) return;
+  ac();
+  ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, done: false });
 });
+addEventListener('pointermove', e => {
+  const p = ptrs.get(e.pointerId); if (!p || p.done) return;
+  const dx = e.clientX - p.x, dy = e.clientY - p.y;
+  if (Math.hypot(dx, dy) > swipeTh()) { p.done = true; swipe(dx, dy); }
+});
+addEventListener('pointerup', e => {
+  const p = ptrs.get(e.pointerId); if (!p) return;
+  ptrs.delete(e.pointerId);
+  if (p.done || mode === 'over' || uiOpen) return;
+  const dx = e.clientX - p.x, dy = e.clientY - p.y;
+  if (Math.hypot(dx, dy) < swipeTh()) input(0, 1); else swipe(dx, dy);
+});
+addEventListener('pointercancel', e => ptrs.delete(e.pointerId));
+// stop iOS/Android page gestures (scroll, pinch, double-tap zoom, long-press menu)
+const notUI = e => !(e.target.closest && e.target.closest('button, .pbox'));
+document.addEventListener('touchstart', e => { if (notUI(e)) e.preventDefault(); }, { passive: false });
+document.addEventListener('touchmove', e => { if (notUI(e)) e.preventDefault(); }, { passive: false });
+document.addEventListener('gesturestart', e => e.preventDefault());
+document.addEventListener('contextmenu', e => e.preventDefault());
+document.addEventListener('visibilitychange', () => { last = performance.now(); if (!document.hidden && AC && AC.state === 'suspended') AC.resume(); });
 
 // ---------- main loop ----------
 const tgt = new THREE.Vector3();
 let last = performance.now(), clock = 0;
 function frame(now) {
-  const dt = Math.min(.05, (now - last) / 1000); last = now; clock += dt;
+  const raw = (now - last) / 1000;
+  const dt = Math.min(.05, raw); last = now; clock += dt;
+  adaptQuality(raw);
 
   updateRows(dt, clock);
 
