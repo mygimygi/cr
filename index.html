@@ -26,6 +26,11 @@ button{touch-action:manipulation}
 #toast.show{opacity:1;transform:translate(-50%,-50%) scale(1)}
 .overlay{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;color:#fff;text-shadow:0 4px 0 rgba(0,0,0,.35);text-align:center;pointer-events:none;padding:20px;box-sizing:border-box}
 .hidden{display:none!important}
+.diff{display:flex;pointer-events:auto;border:3px solid #2b2b2b;border-radius:14px;overflow:hidden;box-shadow:0 4px 0 #2b2b2b;text-shadow:none}
+.diff button{font-family:inherit;font-size:19px;min-height:44px;padding:8px 22px;border:0;background:#fff;color:#2b2b2b;cursor:pointer;touch-action:manipulation}
+.diff button+button{border-left:3px solid #2b2b2b}
+.diff button.on{background:#5fb8ff;color:#fff;text-shadow:0 2px 0 #2b2b2b}
+.dlabel{font-size:15px;opacity:.85;margin-bottom:-8px}
 .title{font-size:clamp(42px,9vw,86px);line-height:1;letter-spacing:2px;color:#fff;-webkit-text-stroke:2px #2b2b2b;text-shadow:0 6px 0 #2b2b2b}
 .sub{font-size:clamp(18px,3.6vw,26px)}
 .hint{font-size:16px;opacity:.9;animation:pulse 1.2s ease-in-out infinite}
@@ -72,6 +77,8 @@ button{touch-action:manipulation}
 <div id="menu" class="overlay">
   <div class="title">깡총깡총<br>길건너기</div>
   <div class="sub">차, 강, 기차를 피해 최대한 멀리!</div>
+  <div class="dlabel">난이도</div>
+  <div class="diff"><button data-diff="easy">쉬움</button><button data-diff="normal">보통</button></div>
   <div class="btnrow">
     <button class="btn y bChar">캐릭터</button>
     <button class="btn p bGacha">뽑기</button>
@@ -87,6 +94,8 @@ button{touch-action:manipulation}
     <div id="overScore">0</div>
     <div class="sub" id="overBest">최고 0</div>
   </div>
+  <div class="dlabel">난이도</div>
+  <div class="diff"><button data-diff="easy">쉬움</button><button data-diff="normal">보통</button></div>
   <div class="btnrow">
     <button class="btn y bChar">캐릭터</button>
     <button class="btn p bGacha">뽑기</button>
@@ -682,7 +691,7 @@ function updateRows(dt, t) {
   for (const row of rows.values()) {
     if (row.type === 'road' || row.type === 'river') {
       for (const m of row.movers) {
-        if (m.speed) { m.x = wrap(m.x + m.speed * dt); m.mesh.position.x = m.x; }
+        if (m.speed) { m.x = wrap(m.x + m.speed * SPEED * dt); m.mesh.position.x = m.x; }
         const s = m.mesh.userData.siren;
         if (s) { s[0].emissive.setHex(blink ? 0xff2020 : 0); s[1].emissive.setHex(blink ? 0 : 0x2040ff); }
       }
@@ -699,7 +708,7 @@ function updateRows(dt, t) {
         }
       } else {
         row.light.emissive.setHex(blink ? 0xff2020 : 0x000000);
-        tr.x += tr.dir * 26 * dt;
+        tr.x += tr.dir * 26 * SPEED * dt;
         if (Math.abs(tr.x) > W + tr.len / 2 + 1) { tr.active = false; tr.mesh.visible = false; tr.timer = 3 + Math.random() * 5; tr.warned = false; }
       }
       tr.mesh.position.x = tr.x;
@@ -725,7 +734,11 @@ function buildChar() {
 buildChar();
 
 let mode = 'menu', camRow = 0, camX = 0, started = false, shake = 0, uiOpen = false, newBestShown = false;
-let coins = store.get('coins', 0), best = store.get('best', 0);
+// 난이도: 쉬움 = 차·기차·통나무가 보통보다 25% 느리게 움직임. 최고 기록은 난이도별로 따로 저장.
+const DIFFS = { easy: { name: '쉬움', speed: .75, key: 'best_easy' }, normal: { name: '보통', speed: 1, key: 'best' } };
+let diff = store.get('diff', 'normal'); if (!DIFFS[diff]) diff = 'normal';
+let SPEED = DIFFS[diff].speed;
+let coins = store.get('coins', 0), best = store.get(DIFFS[diff].key, 0);
 
 function resetPlayer() {
   Object.assign(P, { x: 0, y: 0, z: 0, row: 0, maxRow: 0, hop: null, queued: null, onLog: null, logOff: 0, alive: true, deathT: 0, deathKind: null, vel: null, face: 0 });
@@ -876,7 +889,8 @@ function toast(text, ms = 1100) {
 }
 function hud() {
   $('score').textContent = P.maxRow;
-  $('best').textContent = '최고 ' + Math.max(best, P.maxRow);
+  $('best').textContent = DIFFS[diff].name + ' · 최고 ' + Math.max(best, P.maxRow);
+  $$('.diff button').forEach(b => b.classList.toggle('on', b.dataset.diff === diff));
   $('coinN').textContent = coins;
   $$('.bChar').forEach(b => b.textContent = `캐릭터 ${unlocked.length}/${CHAR_KEYS.length}`);
   $$('.bGacha').forEach(b => {
@@ -987,6 +1001,17 @@ $$('.bGift').forEach(b => b.addEventListener('click', () => {
   store.set('gift', Date.now()); addCoins(n); SFX.fanfare(); toast(`동전 ${n}개 선물!`, 1500);
 }));
 
+function setDiff(d) {
+  if (!DIFFS[d] || d === diff) return;
+  diff = d; SPEED = DIFFS[d].speed; best = store.get(DIFFS[d].key, 0);
+  store.set('diff', d); SFX.tick(); hud();
+  if (mode === 'over') $('overBest').textContent = DIFFS[d].name + ' · 최고 ' + best;
+}
+$$('.diff button').forEach(b => {
+  b.addEventListener('pointerdown', e => e.stopPropagation());
+  b.addEventListener('click', e => { e.stopPropagation(); ac(); setDiff(b.dataset.diff); });
+});
+
 // ---------- game flow ----------
 function newWorld() {
   for (const row of rows.values()) { scene.remove(row.g); disposeBaked(row.g); }
@@ -1000,9 +1025,9 @@ function start() { mode = 'play'; P.model.position.y = 0; $('menu').classList.ad
 function gameOver() {
   mode = 'over';
   const rec = P.maxRow > best;
-  if (rec) { best = P.maxRow; store.set('best', best); }
+  if (rec) { best = P.maxRow; store.set(DIFFS[diff].key, best); }
   $('overScore').textContent = P.maxRow;
-  $('overBest').textContent = (rec ? '신기록! ' : '최고 ') + best;
+  $('overBest').textContent = DIFFS[diff].name + ' · ' + (rec ? '신기록! ' : '최고 ') + best;
   hud();
   $('over').classList.remove('hidden');
 }
